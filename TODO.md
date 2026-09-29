@@ -1,28 +1,37 @@
 # Game of Life - Development TODO List
 
-- [x] Set up basic HTML structure (`index.html`).
-- [x] Create main container and grid placeholder in HTML.
-- [x] Add control elements (inputs for size/speed, buttons for Start/Pause, Step, Reset) in HTML.
-- [x] Implement basic CSS (`style.css`) for layout (e.g., centering content, basic grid display).
-- [x] Implement TRON aesthetic in CSS (dark background, base styles).
-- [x] Style grid lines and cells (dead/live states) with glowing effect in CSS.
-- [x] Style control elements (buttons, inputs) to match the TRON theme in CSS.
-- [x] Set up JavaScript structure (`script.js`) with necessary constants and initial state variables.
-- [x] Implement state management variables (grid array, size, speed, isRunning flag, interval ID).
-- [x] Implement `createGrid(size)` function to initialize the grid state (e.g., empty or random).
-- [x] Implement `countNeighbors(x, y)` function with toroidal boundary wrapping logic.
-- [x] Implement `computeNextGeneration()` function applying Conway's rules to generate the next grid state.
-- [x] Implement `updateGridState()` function to replace the current grid with the next generation's grid.
-- [x] Implement `renderGrid()` function to draw/update the grid in the HTML based on the grid state.
-- [x] Implement event listener for the Start/Pause button to toggle simulation.
-- [x] Implement event listener for the Step button to advance one generation manually.
-- [x] Implement event listener for the Reset button (e.g., randomize grid).
-- [x] Implement event listeners for size configuration input (update grid size, reset state, re-render).
-- [x] Implement event listeners for speed configuration input (update simulation interval).
-- [x] Implement cell clicking functionality to toggle cell state when the simulation is paused.
-- [x] Add generation counter display and update logic (optional but nice).
+## Done
+
+The original build-out is complete: HTML structure and controls, the TRON
+aesthetic, cell styling with the glowing live/dead states, separate X/Y grid
+dimensions, Conway's rules with toroidal wrapping, generation counter, the
+start/pause/step/reset/clear controls, size and speed inputs (including mouse
+wheel), and cell painting.
+
+A refactoring pass then:
+
+- Extracted the rules into a pure `lifeCore.js` and made the Web Worker a thin
+  adapter, so the rules became unit testable.
+- Gave the cumulative generation statistics a single owner in
+  `generationReport.js` instead of five copy-pasted counters.
+- Turned `simulationController.js` into a state machine that takes its grid,
+  stepper, and timer as arguments and announces changes, rather than reaching
+  for the renderer and the state.
+- Centralized the cell size in the pure `gridLayout.js`, so the renderer and the
+  painter can no longer disagree about the geometry.
+- Split rendering into `mountGrid()` (build once per resize) and
+  `paintGeneration()` / `paintCell()` (toggle classes), so painting a stroke no
+  longer rebuilds the entire DOM.
+- Added a `package.json` and a test suite (`npm test`, 72 tests).
+
+## Open
+
 - [ ] Refine CSS styling, responsiveness, and visual effects.
-- [x] Refactor grid size configuration to allow separate X and Y dimensions (default 42x32).
-- [x] Add JSDoc comments to all JavaScript functions as per `CODING.md`.
 - [ ] Perform final testing across different browsers and scenarios.
 - [ ] Debug any identified issues.
+- [ ] Test on a touch device: the touch painting path takes a different code
+      route than the mouse path and has never been verified on real hardware.
+- [ ] Make the `newly-alive` highlight time independent of the step interval.
+      At the moment it lasts one generation, which is invisible at high speeds.
+- [ ] Decide whether a generation archive (scrub back through past states) is
+      worth building, given `generationReport` now tracks the history.

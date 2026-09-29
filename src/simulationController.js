@@ -1,262 +1,262 @@
 "use strict";
 
-import * as gridState from './gridState.js';
-// import * as gameLogic from './gameLogic.js'; // Logic moved to worker
-import * as renderer from './renderer.js';
+import { createGenerationReport } from './generationReport.js';
 import { DEFAULT_SPEED } from './config.js';
 
-// Module-level state
-let isRunning = false;
-let simulationSpeed = DEFAULT_SPEED;
-let timeoutId = null; // Changed from intervalId
-let historicOldestAge = 0; // Track the oldest cell ever seen
-let totalBornCount = 0;    // Track total cells born across all generations
-let totalDiedCount = 0;    // Track total cells died across all generations
-let isCalculating = false; // Flag to prevent overlapping worker requests
-
-// Initialize the Web Worker
-const worker = new Worker('src/gameLogic.worker.js', { type: 'module' });
-
-worker.onerror = (error) => {
-  console.error("Error in gameLogic.worker.js:", error.message, error);
-  // Optionally pause the game or notify the user
-  pauseGame();
-};
-
-// Callback for UI updates (to be set by uiController)
-// Now includes stats parameters
-let updateUICallback = (stats) => {
-    // Default implementation does nothing, but shows expected signature
-    // console.log('UI Update Callback called with stats:', stats);
-};
+/**
+ * The Simulation Controller is a state machine. It owns exactly three things:
+ * whether the simulation is running, how fast it runs, and whether a step is
+ * already in flight.
+ *
+ * It deliberately knows nothing about the DOM, the renderer or the UI. It
+ * receives a grid, a stepper and a timer, and it announces every change through
+ * `onChange`. The composition root in `main.js` decides who listens.
+ *
+ * Domain vocabulary:
+ * - **Step**: one application of the Life rules, delegated to the stepper.
+ * - **In flight**: a step has been requested but its result has not arrived.
+ * - **View**: the `{stats, isRunning, speed}` value handed to listeners.
+ */
 
 /**
- * Sets a callback function to update UI elements after a step.
- * @param {Function} callback - The function to call. Expected signature: (stats: {born: number, died: number, totalBorn: number, totalDied: number, oldestCurrent: number, oldestHistoric: number, generation: number, alivePercent: string}) => void
+ * The default timer, backed by the browser's `setTimeout`.
+ * @returns {{schedule: (fn: Function, ms: number) => *, cancel: (id: *) => void}}
  */
-export function setUICallback(callback) {
-    updateUICallback = callback;
-}
-
-/**
- * Requests the next generation calculation from the worker.
- * This is called by the setTimeout loop or manually for a single step.
- */
-function requestNextStep() {
-  if (!isRunning && timeoutId === null) { // Ensure manual step doesn't run if already running
-      // Allow manual step even if isCalculating is true from a previous run?
-      // For now, let's prevent overlap entirely.
-      if (isCalculating) {
-          console.warn("Calculation already in progress. Manual step ignored.");
-          return;
-      }
-  } else if (!isRunning) {
-      // If paused, don't request next step automatically
-      return;
-  }
-
-  if (isCalculating) {
-    // console.log("Skipping requestNextStep, calculation already in progress.");
-    return; // Don't send another request if one is pending
-  }
-
-  isCalculating = true;
-  // console.log("Requesting next step from worker...");
-  const currentGrid = gridState.getGrid();
-  const width = gridState.getWidth();
-  const height = gridState.getHeight();
-  worker.postMessage({ grid: currentGrid, width, height });
-}
-
-/**
- * Handles the result received from the Web Worker.
- * Updates state, renders, updates UI, and schedules the next step if running.
- */
-worker.onmessage = (e) => {
-  // console.log("Received result from worker.");
-  const { nextGrid, stats } = e.data;
-
-  gridState.updateGrid(nextGrid); // Updates global 'grid' and increments generation count
-
-  // Update historic oldest age
-  if (stats.oldest > historicOldestAge) {
-    historicOldestAge = stats.oldest;
-  }
-
-  // Update total counts
-  totalBornCount += stats.born;
-  totalDiedCount += stats.died;
-
-  renderer.renderGrid();
-
-  // Prepare stats object for UI callback
-  const uiStats = {
-    born: stats.born,
-    died: stats.died,
-    totalBorn: totalBornCount,
-    totalDied: totalDiedCount,
-    oldestCurrent: stats.oldest,
-    oldestHistoric: historicOldestAge,
-    generation: gridState.getGenerationCount(),
-    alivePercent: gridState.getAliveStats().percentage
+function createDefaultTimer() {
+  return {
+    schedule: (fn, ms) => setTimeout(fn, ms),
+    cancel: (id) => clearTimeout(id),
   };
-  updateUICallback(uiStats); // Update UI elements with all stats
-
-  isCalculating = false; // Mark calculation as complete
-
-  // If the simulation is still set to run, schedule the next step
-  if (isRunning) {
-    // Clear any potentially existing timeout before setting a new one
-    // (Shouldn't be necessary with the isCalculating flag, but safe)
-    if (timeoutId) clearTimeout(timeoutId);
-    timeoutId = setTimeout(requestNextStep, simulationSpeed);
-    // console.log(`Scheduled next step in ${simulationSpeed}ms`);
-  } else {
-      timeoutId = null; // Ensure timeoutId is null when paused
-  }
-};
-
+}
 
 /**
- * Executes a single manual step of the simulation (when paused).
- * Sends a request to the worker. The result will be handled by worker.onmessage.
+ * Creates a Simulation Controller.
+ * @param {object} deps - The injected ports.
+ * @param {object} deps.grid - The grid state module (getGrid, getWidth, getHeight, updateGrid, getGenerationCount, getAliveStats, clearGrid, resetGrid).
+ * @param {{step: (grid: Array, width: number, height: number) => Promise<{nextGrid: Array, stats: object}>}} deps.stepper - Runs one step and resolves with the result.
+ * @param {{schedule: Function, cancel: Function}} [deps.timer] - Timer port, defaults to setTimeout.
+ * @param {number} [deps.initialSpeed] - Starting delay between steps in milliseconds.
+ * @returns {object} The controller interface.
  */
-export function runStep() {
-  if (isRunning) {
-    console.warn("Manual step called while simulation is running. Ignoring.");
-    return;
+export function createSimulationController({ grid, stepper, timer = createDefaultTimer(), initialSpeed = DEFAULT_SPEED }) {
+  // The single owner of the cumulative history.
+  const report = createGenerationReport();
+
+  let isRunning = false;
+  let speed = initialSpeed;
+  let timerId = null;
+  let inFlight = false;
+  const listeners = new Set();
+
+  /**
+   * Reads the current stats without advancing anything.
+   * @returns {object} Report snapshot plus generation and alivePercent.
+   */
+  function getStatsView() {
+    return {
+      ...report.getSnapshot(),
+      generation: grid.getGenerationCount(),
+      alivePercent: grid.getAliveStats().percentage,
+    };
   }
-  if (isCalculating) {
-      console.warn("Calculation already in progress. Manual step ignored.");
+
+  /**
+   * Announces the current state to every listener.
+   * @param {boolean} [gridChanged] - True when the grid itself is different
+   *        from the last announcement, so the renderer knows it has work to do.
+   * @returns {void}
+   */
+  function emit(gridChanged = false) {
+    const view = { stats: getStatsView(), isRunning, speed, gridChanged };
+    for (const listener of listeners) {
+      listener(view);
+    }
+  }
+
+  /**
+   * Cancels a pending scheduled step, if there is one.
+   * @returns {void}
+   */
+  function cancelScheduledStep() {
+    if (timerId !== null) {
+      timer.cancel(timerId);
+      timerId = null;
+    }
+  }
+
+  /**
+   * Requests one step from the stepper, unless one is already in flight.
+   * @returns {void}
+   */
+  function requestStep() {
+    if (inFlight) {
+      // Never overlap: the grid the worker would receive may be mid-flight.
       return;
-  }
-  console.log("Requesting manual step...");
-  requestNextStep(); // Request calculation, result handled by onmessage
-}
-
-/**
- * Starts the simulation loop by requesting the first step from the worker.
- */
-export function startGame() {
-  if (isRunning) return isRunning; // Already running
-
-  isRunning = true;
-  isCalculating = false; // Reset calculation flag
-  console.log(`Simulation started with speed ${simulationSpeed}ms.`);
-  requestNextStep(); // Request the first step
-  return isRunning; // Return current state (true)
-}
-
-/**
- * Handles the logic for clearing the grid.
- * Stops simulation, clears state, resets historic stats, renders, and updates UI.
- */
-export function handleClearGrid() {
-    if (isRunning) {
-        pauseGame(); // Stop simulation if running
     }
-    gridState.clearGrid();
-    historicOldestAge = 0; // Reset historic stat
-    totalBornCount = 0;    // Reset total born count
-    totalDiedCount = 0;    // Reset total died count
-    renderer.renderGrid();
-    // Update UI with cleared state (0 for all stats)
-    const clearedStats = {
-        born: 0,
-        died: 0,
-        totalBorn: 0, // Include reset total
-        totalDied: 0, // Include reset total
-        oldestCurrent: 0,
-        oldestHistoric: 0,
-        generation: gridState.getGenerationCount(), // Keep current generation count
-        alivePercent: gridState.getAliveStats().percentage // Should be "0.0"
-    };
-    updateUICallback(clearedStats);
-    console.log("Grid cleared and historic stats reset.");
-}
-
-/**
- * Handles the logic for resetting the grid to a new random state.
- * Stops simulation, resets state, resets historic stats, renders, and updates UI.
- */
-export function handleResetGrid() {
-    if (isRunning) {
-        pauseGame(); // Stop simulation if running
-    }
-    gridState.resetGrid(); // Resets generation count internally
-    historicOldestAge = 0; // Reset historic stat
-    totalBornCount = 0;    // Reset total born count
-    totalDiedCount = 0;    // Reset total died count
-    renderer.renderGrid();
-    // Update UI with reset state (0 for all stats, new generation count)
-    const resetStats = {
-        born: 0,
-        died: 0,
-        totalBorn: 0, // Include reset total
-        totalDied: 0, // Include reset total
-        oldestCurrent: 0,
-        oldestHistoric: 0,
-        generation: gridState.getGenerationCount(), // Should be 0
-        alivePercent: gridState.getAliveStats().percentage // Will vary based on random start
-    };
-    updateUICallback(resetStats);
-    console.log("Grid reset and historic stats reset.");
-}
-
-
-/**
- * Pauses the simulation loop by clearing the pending timeout.
- */
-export function pauseGame() {
-  if (!isRunning) return isRunning; // Already paused
-
-  isRunning = false;
-  if (timeoutId) {
-    clearTimeout(timeoutId);
+    inFlight = true;
+    Promise.resolve(stepper.step(grid.getGrid(), grid.getWidth(), grid.getHeight()))
+      .then(handleResult, handleError);
   }
-  timeoutId = null;
-  // Note: A calculation might still be in progress in the worker when paused.
-  // The result will arrive, update the grid/UI, but won't schedule the *next* step.
-  // isCalculating flag will be reset by the worker response handler.
-  console.log("Simulation paused.");
-  return isRunning; // Return current state (false)
-}
 
-/**
- * Toggles the simulation state between running and paused.
- * @returns {boolean} The new running state (true if running, false if paused).
- */
-export function toggleSimulation() {
+  /**
+   * Applies a step result: store the grid, fold the stats into the history,
+   * announce it, and schedule the next step if we are still running.
+   * @param {{nextGrid: Array, stats: object}} result - The step result.
+   * @returns {void}
+   */
+  function handleResult(result) {
+    inFlight = false;
+    grid.updateGrid(result.nextGrid);
+    report.record(result.stats);
+    emit(true);
+
     if (isRunning) {
-        return pauseGame();
+      cancelScheduledStep();
+      timerId = timer.schedule(requestStep, speed);
     } else {
-        return startGame();
+      // Paused: the result still lands, but nothing is scheduled after it.
+      timerId = null;
     }
-}
+  }
 
-/**
- * Updates the simulation speed. The new speed will be used for the next setTimeout schedule.
- * @param {number} newSpeed - The new speed in milliseconds.
- */
-export function setSimulationSpeed(newSpeed) {
-  simulationSpeed = Math.max(0, newSpeed); // Ensure speed is not negative
-  console.log(`Simulation speed set to ${simulationSpeed}ms.`);
-  // No need to restart timeout explicitly. The next schedule in worker.onmessage
-  // will automatically use the updated simulationSpeed.
-}
+  /**
+   * Handles a stepper failure by pausing and announcing the running state.
+   * @param {Error} error - The failure.
+   * @returns {void}
+   */
+  function handleError(error) {
+    inFlight = false;
+    console.error("Simulation step failed:", error);
+    isRunning = false;
+    cancelScheduledStep();
+    emit();
+  }
 
-/**
- * Gets the current simulation speed.
- * @returns {number}
- */
-export function getSimulationSpeed() {
-    return simulationSpeed;
-}
+  return {
+    /**
+     * Subscribes to state changes. A new step, a speed change and a
+     * start/pause all announce themselves through this one channel.
+     * @param {Function} listener - Called with `{stats, isRunning, speed, gridChanged}`.
+     * @returns {Function} An unsubscribe function.
+     */
+    onChange(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
 
-/**
- * Gets the current running state.
- * @returns {boolean}
- */
-export function getIsRunning() {
-    return isRunning;
+    /**
+     * Starts the loop by requesting the first step.
+     * @returns {boolean} The new running state.
+     */
+    start() {
+      if (isRunning) {
+        return isRunning;
+      }
+      isRunning = true;
+      console.log(`Simulation started with speed ${speed}ms.`);
+      requestStep();
+      emit();
+      return isRunning;
+    },
+
+    /**
+     * Stops the loop. A step already in flight still lands, but nothing is
+     * scheduled after it.
+     * @returns {boolean} The new running state.
+     */
+    pause() {
+      if (!isRunning) {
+        return isRunning;
+      }
+      isRunning = false;
+      cancelScheduledStep();
+      console.log("Simulation paused.");
+      emit();
+      return isRunning;
+    },
+
+    /**
+     * Flips between running and paused.
+     * @returns {boolean} The new running state.
+     */
+    toggle() {
+      return isRunning ? this.pause() : this.start();
+    },
+
+    /**
+     * Advances exactly one generation while paused.
+     * @returns {boolean} True if a step was actually requested.
+     */
+    stepOnce() {
+      if (isRunning) {
+        console.warn("Manual step called while simulation is running. Ignoring.");
+        return false;
+      }
+      if (inFlight) {
+        console.warn("Calculation already in progress. Manual step ignored.");
+        return false;
+      }
+      console.log("Requesting manual step...");
+      requestStep();
+      return true;
+    },
+
+    /**
+     * Clears the grid, pausing first and forgetting the history.
+     * The generation count is deliberately kept.
+     * @returns {void}
+     */
+    clear() {
+      this.pause();
+      grid.clearGrid();
+      report.reset();
+      emit(true);
+      console.log("Grid cleared and historic stats reset.");
+    },
+
+    /**
+     * Starts a brand new random run: grid, generation and history all reset.
+     * @returns {void}
+     */
+    reset() {
+      this.pause();
+      grid.resetGrid();
+      report.reset();
+      emit(true);
+      console.log("Grid reset and historic stats reset.");
+    },
+
+    /**
+     * Sets the delay used for the next scheduled step.
+     * @param {number} newSpeed - The new delay in milliseconds.
+     * @returns {void}
+     */
+    setSpeed(newSpeed) {
+      speed = Math.max(0, newSpeed);
+      console.log(`Simulation speed set to ${speed}ms.`);
+      emit();
+    },
+
+    /**
+     * Reads the current speed.
+     * @returns {number} The delay in milliseconds.
+     */
+    getSpeed() {
+      return speed;
+    },
+
+    /**
+     * Reads the current running state.
+     * @returns {boolean} True while the loop is running.
+     */
+    isRunning() {
+      return isRunning;
+    },
+
+    /**
+     * Reads the current stats without advancing anything.
+     * @returns {object} Report snapshot plus generation and alivePercent.
+     */
+    getStatsView,
+  };
 }

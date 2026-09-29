@@ -2,34 +2,54 @@
 
 import * as gridState from './gridState.js';
 import * as renderer from './renderer.js';
-import * as simulationController from './simulationController.js';
-import * as uiController from './uiController.js';
 import * as painter from './painter.js';
 import * as backgroundAnimation from './backgroundAnimation.js';
+import { createSimulationController } from './simulationController.js';
+import { createWorkerStepper } from './workerStepper.js';
+import { createUIController } from './uiController.js';
 
 /**
  * Initializes the entire application.
+ *
+ * This is the composition root: it is the one place that knows how the grid,
+ * the worker, the controller, the UI and the renderer are wired together.
+ * Every other module receives what it needs from here.
  */
 function initialize() {
   console.log("Initializing Game of Life (Modular)...");
 
-  // 1. Initialize state (grid dimensions, generation count)
-  gridState.initializeGrid(); // Uses defaults from config.js
+  // 1. The grid the application is currently showing.
+  gridState.initializeGrid();
 
-  // 2. Initialize UI elements (set initial input values, button text, info displays)
-  uiController.initializeUI();
+  // 2. The simulation itself, built from injected ports so it can be tested
+  //    without a browser.
+  const worker = new Worker('src/gameLogic.worker.js', { type: 'module' });
+  const stepper = createWorkerStepper(worker, (error) => {
+    console.error("The simulation worker failed:", error);
+  });
+  const controller = createSimulationController({ grid: gridState, stepper });
 
-  // 3. Perform initial render
-  renderer.renderGrid(); // Renders the initial random grid
+  // 3. The UI, pointed at the controller.
+  const ui = createUIController({
+    controller,
+    grid: gridState,
+    render: renderer.renderGrid,
+    updateAppearance: renderer.updateGridAppearance,
+  });
 
-  // 4. Setup event listeners
-  uiController.setupEventListeners(); // For buttons, inputs
-  painter.setupPaintingListeners(); // For grid painting
-  // Window resize listener for grid appearance is handled within renderer.js setup potentially,
-  // but let's add one here too for safety, specifically calling the renderer's update function.
+  // 4. The controller announces; this is where we decide who reacts.
+  controller.onChange(ui.handleViewChange);
+
+  // 5. Initial render and wiring of the DOM.
+  ui.initialize();
+  // Nothing has changed yet, so the controller has not announced anything:
+  // the initial random grid is painted here.
+  renderer.renderGrid();
+  ui.setupEventListeners();
+  painter.setupPaintingListeners();
   window.addEventListener('resize', renderer.updateGridAppearance);
 
-  // 5. Initialize background animation
+  // 6. Background animation.
   backgroundAnimation.initializeBackground();
 
   console.log("Game of Life initialization complete.");

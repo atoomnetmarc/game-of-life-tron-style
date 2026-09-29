@@ -1,0 +1,18 @@
+{
+  "name": "game-of-life-tron-style",
+  "version": "1.0.0",
+  "description": "Conway's Game of Life with an age-based TRON colour scheme. Vanilla JS, no runtime dependencies.",
+  "type": "module",
+  "private": true,
+  "scripts": {
+    "start": "npx --yes serve . -l 3000",
+    "test": "node --test test/"
+  },
+  "keywords": [
+    "game-of-life",
+    "conway",
+    "tron",
+    "vanilla-js"
+  ],
+  "license": "Apache-2.0"
+}

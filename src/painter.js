@@ -11,51 +11,77 @@ let isPainting = false; // Track if the user is currently painting cells
 let paintingState = false; // State being painted (true for alive, false for dead)
 
 /**
- * Gets the cell coordinates (x, y) under a PointerEvent or TouchEvent relative to the grid container.
- * @param {MouseEvent|TouchEvent} event - The pointer or touch event.
- * @returns {{x: number, y: number}|null} The cell coordinates {x, y} or null if outside the grid or cell size cannot be determined.
+ * Resolves the grid coordinates of the element an event landed on.
+ *
+ * Each cell carries its own coordinates in `data-x` / `data-y` (written by
+ * the renderer), so the answer is a read of the DOM rather than a guess
+ * derived from geometry.
+ *
+ * @param {MouseEvent|TouchEvent} event
+ * @returns {{x: number, y: number}|null}
+ */
+function getCellCoordsFromTarget(event) {
+  const target = event.target;
+  if (!target || typeof target.closest !== "function") return null;
+
+  const cell = target.closest(".cell");
+  if (!cell || !gridContainer.contains(cell)) return null;
+
+  const x = Number.parseInt(cell.dataset.x, 10);
+  const y = Number.parseInt(cell.dataset.y, 10);
+  if (Number.isNaN(x) || Number.isNaN(y)) return null;
+
+  return { x, y };
+}
+
+/**
+ * Geometric fallback for `touchmove`, where `event.target` stays pinned to
+ * the element the touch started on and therefore cannot be trusted.
+ *
+ * Uses the cell size the renderer publishes as a custom property, so this
+ * path and the renderer can never disagree about the geometry.
+ *
+ * @param {MouseEvent|TouchEvent} event
+ * @returns {{x: number, y: number}|null}
+ */
+function getCellCoordsFromGeometry(event) {
+  if (!gridContainer) return null;
+
+  const touch = event.touches && event.touches.length > 0 ? event.touches[0] : null;
+  if (!touch && (event.clientX === undefined || event.clientY === undefined)) return null;
+
+  const clientX = touch ? touch.clientX : event.clientX;
+  const clientY = touch ? touch.clientY : event.clientY;
+
+  const cellSize = parseFloat(
+    window.getComputedStyle(gridContainer).getPropertyValue("--cell-size")
+  );
+  if (!Number.isFinite(cellSize) || cellSize <= 0) return null;
+
+  const rect = gridContainer.getBoundingClientRect();
+  const x = Math.floor((clientX - rect.left) / cellSize);
+  const y = Math.floor((clientY - rect.top) / cellSize);
+
+  const width = gridState.getWidth();
+  const height = gridState.getHeight();
+  if (x < 0 || x >= width || y < 0 || y >= height) return null;
+
+  return { x, y };
+}
+
+/**
+ * Gets the cell coordinates (x, y) under a pointer or touch event.
+ * @param {MouseEvent|TouchEvent} event
+ * @returns {{x: number, y: number}|null} The cell coordinates, or null if the
+ *   event did not land on a valid cell.
  */
 function getCellCoordsFromEvent(event) {
   if (!gridContainer) return null;
 
-  const rect = gridContainer.getBoundingClientRect();
-  let clientX, clientY;
+  const fromTarget = getCellCoordsFromTarget(event);
+  if (fromTarget) return fromTarget;
 
-  if (event.touches && event.touches.length > 0) {
-    clientX = event.touches[0].clientX;
-    clientY = event.touches[0].clientY;
-  } else if (event.clientX !== undefined && event.clientY !== undefined) {
-    clientX = event.clientX;
-    clientY = event.clientY;
-  } else {
-    return null; // Invalid event type
-  }
-
-  const xPos = clientX - rect.left;
-  const yPos = clientY - rect.top;
-
-  // Calculate cell size from computed style
-  const gridStyle = window.getComputedStyle(gridContainer);
-  const columnStyle = gridStyle.gridTemplateColumns;
-  const firstColumnSize = columnStyle.split(' ')[0];
-  const cellSize = parseFloat(firstColumnSize);
-
-  if (isNaN(cellSize) || cellSize <= 0) {
-    console.error("Could not determine cell size for painting.");
-    return null;
-  }
-
-  const x = Math.floor(xPos / cellSize);
-  const y = Math.floor(yPos / cellSize);
-
-  // Check bounds
-  const width = gridState.getWidth();
-  const height = gridState.getHeight();
-  if (x >= 0 && x < width && y >= 0 && y < height) {
-    return { x, y };
-  } else {
-    return null; // Outside grid cells
-  }
+  return getCellCoordsFromGeometry(event);
 }
 
 /**
@@ -92,8 +118,8 @@ function handlePointerDown(event) {
   isPainting = true;
   paintingState = newIsAliveState; // Set painting state (boolean)
 
-  // Re-render the grid immediately to show the toggle
-  renderer.renderGrid();
+  // Repaint just this cell; the rest of the grid has not changed.
+  renderer.paintCell(x, y);
 }
 
 /**
@@ -122,15 +148,15 @@ function handlePointerMove(event) {
 
   const currentIsAlive = currentCellState.age > 0;
 
-  // Only update and re-render if the cell's state is different from the painting state
+  // Only update if the cell's state is different from the painting state
   if (currentIsAlive !== paintingState) {
     const newAge = paintingState ? 1 : 0; // Age based on boolean painting state
     gridState.setCellState(x, y, newAge);
     console.log(`Painter Move: Set cell (${x}, ${y}) to age: ${newAge}`);
 
-    // Re-render the grid to show the change
-    // Optimization: Could potentially debounce/throttle rendering here
-    renderer.renderGrid();
+    // Repaint just this cell: a stroke of ten cells costs ten class toggles
+    // instead of rebuilding the whole grid ten times.
+    renderer.paintCell(x, y);
   }
 }
 
@@ -143,7 +169,7 @@ function handlePointerUp(event) {
   if (isPainting) {
     console.log("Painter Up: Painting stopped.");
     isPainting = false;
-    // No re-render needed here, last move event handled it.
+    // No repaint needed here, the last move event handled it.
   }
 }
 

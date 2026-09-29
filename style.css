@@ -106,11 +106,15 @@ h1 {
 
 /* Individual Cell Styling */
 .cell {
-  /* Dimensions are now set dynamically by JavaScript */
-  /* width: 15px; */ /* Removed fixed width */
-  /* height: 15px; */ /* Removed fixed height */
+  /* Sizing is derived from the one cell size the renderer publishes on the
+     grid container (see gridLayout.js). No JavaScript touches individual
+     cells for sizing, so a resize costs two style writes, not 2 × cells. */
+  width: var(--cell-size, auto);
+  height: var(--cell-size, auto);
   border: 1px solid rgba(0, 255, 255, 0.1); /* Faint grid lines */
-  transition: background-color 0.3s ease; /* Smooth transition for state change */
+  /* No transition: state changes should read as distinct frames, so the
+     white first-frame flash of .newly-alive stays legible instead of being
+     smeared over the next generation. */
 }
 
 .cell.dead {
