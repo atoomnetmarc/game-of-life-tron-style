@@ -163,7 +163,7 @@ export function stepGrid(currentGrid, width, height) {
 }
 
 /**
- * Resizes a grid while preserving the existing cell states centered.
+ * Resizes a grid and keeps the existing cells intact and centered.
  * Fills new areas with dead cells.
  * @param {Array<Array<{age: number}>>} grid - The grid to resize.
  * @param {number} oldWidth - The current width of the grid.

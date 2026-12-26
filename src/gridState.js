@@ -34,7 +34,7 @@ export function initializeGrid(initialWidth = DEFAULT_WIDTH, initialHeight = DEF
 }
 
 /**
- * Resizes the grid while preserving the existing cell states centered.
+ * Resizes the grid and keeps the existing cells intact and centered.
  * Fills new areas with dead cells. The generation count is not reset.
  * @param {number} newWidth - The new width of the grid.
  * @param {number} newHeight - The new height of the grid.
@@ -128,7 +128,7 @@ export function getGenerationCount() {
 
 /**
  * Gets the entire grid data structure.
- * NOTE: Returns a direct reference for performance. Avoid direct modification outside this module.
+ * NOTE: Returns a direct reference for performance. Do not modify it outside this module.
  * @returns {Array<Array<{age: number}>>}
  */
 export function getGrid() {

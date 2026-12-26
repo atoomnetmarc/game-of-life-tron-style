@@ -5,9 +5,10 @@
  * generations: how many cells have ever been born, how many have ever died,
  * and the oldest age ever seen.
  *
- * It is a factory rather than a module-level singleton so that a test can hold
- * several independent reports at once, and so that the counters cannot be
- * mutated from outside — every operation returns a new snapshot.
+ * It is a factory, not a module-level singleton, for two reasons:
+ * - A test can hold several independent reports at once.
+ * - Outside code cannot change the counters: every operation returns a new
+ *   snapshot.
  *
  * Domain vocabulary:
  * - **Step stats**: `{born, died, oldest}` as returned by `stepGrid()`.

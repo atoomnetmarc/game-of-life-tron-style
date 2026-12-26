@@ -10,8 +10,8 @@ if (!backgroundCanvas) {
     // export function initializeBackground() {}
     // export function resizeBackgroundCanvas() {} // Might still be needed if called directly
     // export function animateBackground() {}
-    // For simplicity, we'll let it potentially fail later if main.js tries to use it without the canvas.
-    // A more robust approach would use the dummy exports.
+    // For simplicity there are no dummy exports, so main.js may fail later if the canvas is missing.
+    // Dummy exports would be more robust.
 }
 
 const bgCtx = backgroundCanvas ? backgroundCanvas.getContext("2d") : null;
@@ -25,7 +25,7 @@ const trailLength = 50; // Number of segments in the trail
 // State
 let bgWidth, bgHeight;
 const lightCycles = [];
-let animationFrameId = null; // To potentially cancel the animation frame
+let animationFrameId = null; // Needed to cancel the animation frame
 
 class LightCycle {
   constructor(x, y, dx, dy, color) {
@@ -48,7 +48,7 @@ class LightCycle {
     this.x += this.dx * cycleSpeed;
     this.y += this.dy * cycleSpeed;
 
-    // Randomly change direction occasionally
+    // Change direction now and then
     if (Math.random() < 0.01) {
       this.changeDirection();
     }

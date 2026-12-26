@@ -136,8 +136,8 @@ export function createUIController({ controller, grid, render, updateAppearance 
       // The history is untouched by a resize, so ask the controller what to show.
       updateInfoDisplays(controller.getStatsView());
     } else {
-      // If dimensions didn't change but event fired (e.g., user typed same value),
-      // still ensure appearance is correct (e.g., if window resized).
+      // The event can fire without a size change (e.g., user typed same value).
+      // Still update the appearance (e.g., if window resized).
       updateAppearance();
     }
 

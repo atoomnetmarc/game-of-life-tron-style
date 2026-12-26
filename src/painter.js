@@ -14,8 +14,7 @@ let paintingState = false; // State being painted (true for alive, false for dea
  * Resolves the grid coordinates of the element an event landed on.
  *
  * Each cell carries its own coordinates in `data-x` / `data-y` (written by
- * the renderer), so the answer is a read of the DOM rather than a guess
- * derived from geometry.
+ * the renderer), so this reads the DOM and does not guess from geometry.
  *
  * @param {MouseEvent|TouchEvent} event
  * @returns {{x: number, y: number}|null}

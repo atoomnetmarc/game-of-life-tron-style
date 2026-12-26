@@ -14,9 +14,9 @@ export const MIN_CELL_SIZE = 1;
 /**
  * Computes the square cell size that fills the available space best.
  *
- * Cells are square, so the binding constraint is whichever of the two
- * axes yields the smaller cell. Both are floored so the grid never
- * overflows its container by a fraction of a pixel.
+ * Cells are square, so the axis that gives the smaller cell sets the size.
+ * Both are rounded down, so the grid never overflows its container by a
+ * fraction of a pixel.
  *
  * @param {object} options
  * @param {number} options.availableWidth  Usable width in pixels.
