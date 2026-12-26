@@ -21,7 +21,7 @@ Refactoring:
 - Turned `simulationController.js` into a state machine. It takes its grid, stepper, and timer as arguments and announces changes, instead of reaching for the renderer and the state.
 - Moved the cell size to the pure `gridLayout.js`, so the renderer and the painter always agree about the geometry.
 - Split rendering into `mountGrid()` (build once per resize) and `paintGeneration()` / `paintCell()` (toggle classes). Painting a stroke does not rebuild the entire DOM.
-- Added a `package.json` and a test suite (`npm test`, 72 tests).
+- Added a `package.json` and a test suite (`npm test`, 75 tests).
 
 ## Open
 

@@ -14,7 +14,7 @@
  * - **Grid**: `Array<Array<Cell>>`, indexed as `grid[y][x]`.
  */
 
-/** Fraction of cells that start alive on a random grid (matches the original behaviour). */
+/** Fraction of cells that start dead on a random grid, so about 30% start alive (matches the original behaviour). */
 const RANDOM_DENSITY = 0.7;
 
 /**

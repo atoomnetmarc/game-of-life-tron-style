@@ -31,7 +31,7 @@ const oldestHistoricDisplay = document.getElementById("stats-oldest-historic");
  * @param {object} deps.grid - The grid state module.
  * @param {Function} deps.render - Renders the whole grid.
  * @param {Function} deps.updateAppearance - Recomputes the cell size for the current viewport.
- * @returns {{initialize: Function, setupEventListeners: Function}} The UI Controller interface.
+ * @returns {{initialize: Function, setupEventListeners: Function, handleViewChange: Function}} The UI Controller interface.
  */
 export function createUIController({ controller, grid, render, updateAppearance }) {
 

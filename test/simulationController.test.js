@@ -12,21 +12,27 @@ import { createSimulationController } from '../src/simulationController.js';
 function createFakeGrid() {
   const calls = [];
   let generation = 0;
+  let current = [['cell']];
   return {
     calls,
-    getGrid: () => [['cell']],
+    getGrid: () => current,
     getWidth: () => 3,
     getHeight: () => 3,
     getGenerationCount: () => generation,
     getAliveStats: () => ({ aliveCount: 1, totalCells: 9, percentage: '11.1' }),
     updateGrid: (nextGrid) => {
       generation++;
+      current = nextGrid;
       calls.push(`updateGrid:${nextGrid[0][0]}`);
     },
     // Clearing keeps the generation count, resetting starts a new run.
-    clearGrid: () => calls.push('clearGrid'),
+    clearGrid: () => {
+      current = [['cleared']];
+      calls.push('clearGrid');
+    },
     resetGrid: () => {
       generation = 0;
+      current = [['reset']];
       calls.push('resetGrid');
     },
   };
@@ -307,6 +313,34 @@ test('clear and reset leave no scheduled step behind', async () => {
 
   controller.clear();
   assert.equal(timer.cancelled.length, 1);
+});
+
+for (const action of ['clear', 'reset']) {
+  test(`${action} discards the result of a step in flight`, async () => {
+    const { controller, stepper, grid } = setup();
+    controller.start();
+    controller[action]();
+    stepper.settle();
+    await settleMicrotasks();
+
+    assert.ok(!grid.calls.includes('updateGrid:settled'));
+    assert.equal(controller.getStatsView().totalBorn, 0);
+    assert.equal(stepper.pending, 0);
+  });
+}
+
+test('replacing the grid mid-flight while running steps the new grid', async () => {
+  const { controller, stepper, grid } = setup();
+  controller.start();
+  controller.pause();
+  grid.clearGrid();
+  controller.start();
+  stepper.settle();
+  await settleMicrotasks();
+
+  assert.ok(!grid.calls.includes('updateGrid:settled'));
+  assert.equal(stepper.pending, 1);
+  assert.deepEqual(stepper.requests[0].grid, [['cleared']]);
 });
 
 // --- speed ----------------------------------------------------------------

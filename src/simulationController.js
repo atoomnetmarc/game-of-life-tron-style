@@ -4,9 +4,9 @@ import { createGenerationReport } from './generationReport.js';
 import { DEFAULT_SPEED } from './config.js';
 
 /**
- * The Simulation Controller is a state machine. It owns exactly three things:
- * whether the simulation is running, how fast it runs, and whether a step is
- * already in flight.
+ * The Simulation Controller is a state machine. It owns exactly four things:
+ * whether the simulation is running, how fast it runs, whether a step is
+ * already in flight, and the cumulative history.
  *
  * It deliberately knows nothing about the DOM, the renderer or the UI. It
  * receives a grid, a stepper and a timer, and it announces every change through
@@ -15,7 +15,7 @@ import { DEFAULT_SPEED } from './config.js';
  * Domain vocabulary:
  * - **Step**: one application of the Life rules, delegated to the stepper.
  * - **In flight**: a step has been requested but its result has not arrived.
- * - **View**: the `{stats, isRunning, speed}` value handed to listeners.
+ * - **View**: the `{stats, isRunning, speed, gridChanged}` value handed to listeners.
  */
 
 /**
@@ -94,18 +94,27 @@ export function createSimulationController({ grid, stepper, timer = createDefaul
       return;
     }
     inFlight = true;
-    Promise.resolve(stepper.step(grid.getGrid(), grid.getWidth(), grid.getHeight()))
-      .then(handleResult, handleError);
+    const source = grid.getGrid();
+    Promise.resolve(stepper.step(source, grid.getWidth(), grid.getHeight()))
+      .then((result) => handleResult(result, source), handleError);
   }
 
   /**
    * Applies a step result: store the grid, fold the stats into the history,
    * announce it, and schedule the next step if we are still running.
    * @param {{nextGrid: Array, stats: object}} result - The step result.
+   * @param {Array} source - The grid the step was computed from.
    * @returns {void}
    */
-  function handleResult(result) {
+  function handleResult(result, source) {
     inFlight = false;
+    if (grid.getGrid() !== source) {
+      // Cleared, randomized or resized meanwhile: the result is outdated.
+      if (isRunning) {
+        requestStep();
+      }
+      return;
+    }
     grid.updateGrid(result.nextGrid);
     report.record(result.stats);
     emit(true);
@@ -160,8 +169,8 @@ export function createSimulationController({ grid, stepper, timer = createDefaul
     },
 
     /**
-     * Stops the loop. A step already in flight still lands, but nothing is
-     * scheduled after it.
+     * Stops the loop. A step already in flight still lands (unless the grid is
+     * replaced meanwhile), but nothing is scheduled after it.
      * @returns {boolean} The new running state.
      */
     pause() {

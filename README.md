@@ -16,8 +16,8 @@ Made with:
 ## Features
 
 - **Visual Grid:** Displays the Game of Life cells.
-- **Configurable Grid Size:** Adjust the width and height of the simulation grid (default: 42x32). When you resize, the pattern stays intact and centered.
-- **Configurable Speed:** Control the time interval between simulation steps (default: 500ms).
+- **Configurable Grid Size:** Adjust the width and height of the simulation grid (default: 42x32, from 4 to 100 cells per side). When you resize, the pattern stays centered. A smaller grid cuts off the cells that no longer fit.
+- **Configurable Speed:** Control the time interval between simulation steps (default: 500ms, minimum: 50ms).
 - **Simulation Controls:**
   - Start/Pause the simulation.
   - Advance the simulation by a single step.
@@ -43,7 +43,7 @@ Made with:
 
 ## Running the Tests
 
-The tests run without a browser, because the rules of the game live in a pure module:
+The tests run without a browser, because the tested modules do not need the DOM:
 
 ```
 npm test
@@ -53,12 +53,12 @@ This uses the test runner built into Node.js. There are no test dependencies to 
 
 ## Controls
 
-- **Grid Size Inputs (Width/Height):** Enter the size you want. The pattern stays intact and centered. You can also use the mouse wheel.
+- **Grid Size Inputs (Width/Height):** Enter the size you want. The pattern stays centered. A smaller grid cuts off the cells that no longer fit. You can also use the mouse wheel.
 - **Speed Input:** Enter the time between steps in milliseconds (ms). You can also use the mouse wheel.
 - **Start/Pause Button:** Starts or pauses the simulation.
 - **Step Button:** Advances the simulation by one generation. Works only when paused.
-- **Reset Button:** Fills the grid with a new random pattern.
-- **Clear Button:** Sets all cells to dead without changing grid size or speed.
+- **Randomize Button:** Pauses the simulation, fills the grid with a new random pattern, and resets the generation count and the statistics.
+- **Clear Button:** Pauses the simulation, sets all cells to dead, and resets the statistics. The grid size, the speed, and the generation count stay the same.
 - **Grid Cells:** Click/touch and drag on the grid to paint cells. If you start on a live cell, you paint dead cells. If you start on a dead cell, you paint live cells. This works while the simulation is running and while it is paused.
 
 ## Technology
@@ -74,7 +74,7 @@ This uses the test runner built into Node.js. There are no test dependencies to 
 
 The code uses ports and adapters. This separates the parts you can test from the parts that need a browser:
 
-- **Pure cores** compute with plain values, without the DOM or globals: `lifeCore.js` (the rules), `generationReport.js` (the statistics history), and `gridLayout.js` (the cell sizing). These are what the test suite covers.
+- **Pure cores** compute with plain values, without the DOM or globals: `lifeCore.js` (the rules), `generationReport.js` (the statistics history), and `gridLayout.js` (the cell sizing). The test suite covers these, plus `simulationController.js` and `workerStepper.js`.
 - **Adapters** translate to and from the outside world: the Web Worker (`gameLogic.worker.js` plus `workerStepper.js`), the DOM (`renderer.js`), and the browser timer.
 - **`simulationController.js`** is a state machine. It holds no visual references and takes the modules it works with as arguments. It announces what changed and does not update the DOM itself.
 - **`main.js`** is the composition root: the only module that decides which concrete implementation is wired to which interface.

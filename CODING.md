@@ -46,7 +46,7 @@ Follow these coding standards when you work on Conway's Game of Life (TRON Style
 
 The project follows ports and adapters. The rule is simple: **modules depend on interfaces, not on each other's internals.** A module that reaches for another module's DOM, state, or globals cannot be tested without a browser.
 
-*   **Pure cores** are functions that work with plain values, without the DOM or globals. Put anything that computes something here, so it can be unit tested. These are `lifeCore.js` (the rules) and `gridLayout.js` (the geometry).
+*   **Pure cores** are functions that work with plain values, without the DOM or globals. Put anything that computes something here, so it can be unit tested. These are `lifeCore.js` (the rules), `generationReport.js` (the statistics history), and `gridLayout.js` (the geometry).
 *   **Adapters** translate between the pure core and the outside world. The Web Worker, the DOM renderer, and the timer are adapters.
 *   **The state machine** (`simulationController.js`) makes the decisions and holds no references to anything visual. It receives the modules it works with as arguments. It *announces* what changed and does not update the DOM itself.
 *   **The composition root** (`main.js`) is the only module that knows which concrete implementation is wired to which interface.
@@ -100,7 +100,7 @@ The project uses the following structure:
 │   ├── backgroundAnimation.js
 │   ├── backgroundAnimation.css
 │   └── main.js                # Composition root, loaded by index.html
-├── test/                    # Unit tests, mirroring the pure modules
+├── test/                    # Unit tests for the modules that need no browser
 │   ├── lifeCore.test.js
 │   ├── generationReport.test.js
 │   ├── gridLayout.test.js
