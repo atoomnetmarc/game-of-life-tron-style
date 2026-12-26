@@ -9,6 +9,7 @@ let grid = [];
 let width = DEFAULT_WIDTH;
 let height = DEFAULT_HEIGHT;
 let generationCount = 0;
+let paintedCells = []; // Cells painted since the last step was requested
 
 /**
  * Replaces the current grid and dimensions, resetting the generation count.
@@ -69,12 +70,23 @@ export function resetGrid() {
 }
 
 /**
- * Updates the grid state with the next generation's grid.
+ * Marks the start of a step. updateGrid() keeps the cells painted after this.
+ */
+export function startStep() {
+  paintedCells = [];
+}
+
+/**
+ * Updates the grid state with the next generation's grid and keeps the cells
+ * that were painted while the step was calculated.
  * Increments the generation counter.
  * @param {Array<Array<{age: number}>>} nextGrid - The computed next grid state.
  */
 export function updateGrid(nextGrid) {
   grid = nextGrid;
+  for (const { x, y, age } of paintedCells) {
+    grid[y][x] = { age };
+  }
   generationCount++;
 }
 
@@ -97,6 +109,7 @@ export function getCellState(x, y) {
 export function setCellState(x, y, age) {
   if (grid[y]?.[x] !== undefined) {
     grid[y][x] = { age: age };
+    paintedCells.push({ x, y, age });
   } else {
     console.warn(`Attempted to set state for invalid cell coordinates: (${x}, ${y})`);
   }

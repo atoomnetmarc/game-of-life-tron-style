@@ -94,6 +94,7 @@ export function createSimulationController({ grid, stepper, timer = createDefaul
       return;
     }
     inFlight = true;
+    grid.startStep();
     const source = grid.getGrid();
     Promise.resolve(stepper.step(source, grid.getWidth(), grid.getHeight()))
       .then((result) => handleResult(result, source), handleError);

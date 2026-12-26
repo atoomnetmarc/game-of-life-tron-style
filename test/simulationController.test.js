@@ -15,6 +15,7 @@ function createFakeGrid() {
   let current = [['cell']];
   return {
     calls,
+    startStep: () => {},
     getGrid: () => current,
     getWidth: () => 3,
     getHeight: () => 3,
